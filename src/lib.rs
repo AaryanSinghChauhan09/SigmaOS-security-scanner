@@ -180,7 +180,7 @@ impl ScannerConfig {
         self.findings
             .values()
             .filter(|f| !f.resolved)
-            .filter(|f| min_severity.map_or(true, |min| f.severity >= *min))
+            .filter(|f| min_severity.is_none_or(|min| f.severity >= *min))
             .collect()
     }
 
