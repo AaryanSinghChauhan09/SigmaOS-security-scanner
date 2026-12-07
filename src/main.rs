@@ -32,9 +32,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     match args[1].as_str() {
         "targets" => {
             for t in mgr.config.list_targets() {
-                println!("{} type={} enabled={} interval={}h last_scan={:?} version={:?}",
-                    t.name, t.target_type, t.enabled, t.interval_hours,
-                    t.last_scan, t.version);
+                println!(
+                    "{} type={} enabled={} interval={}h last_scan={:?} version={:?}",
+                    t.name, t.target_type, t.enabled, t.interval_hours, t.last_scan, t.version
+                );
             }
         }
         "add-target" => {
@@ -80,8 +81,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // Box the severity since unresolved_findings takes Option<&Severity>
             let min_ref = min_sev.as_ref();
             for f in mgr.config.unresolved_findings(min_ref) {
-                println!("{} [{}] {}: {}", f.id, f.severity == Severity::Critical || f.severity == Severity::High,
-                    f.target, f.description);
+                println!(
+                    "{} [{}] {}: {}",
+                    f.id,
+                    f.severity == Severity::Critical || f.severity == Severity::High,
+                    f.target,
+                    f.description
+                );
             }
         }
         "resolve" => {
@@ -117,16 +123,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         "reports" => {
             for r in &mgr.config.reports {
-                println!("{} target={} at={} findings={} success={} duration={}ms",
-                    r.id, r.target, r.scanned_at, r.findings_count,
-                    r.success, r.duration_ms);
+                println!(
+                    "{} target={} at={} findings={} success={} duration={}ms",
+                    r.id, r.target, r.scanned_at, r.findings_count, r.success, r.duration_ms
+                );
             }
         }
         "stats" => {
             println!("Security Scanner Statistics:");
             println!("  Targets: {}", mgr.config.targets.len());
             println!("  Findings: {}", mgr.config.findings.len());
-            println!("  Unresolved: {}", mgr.config.unresolved_findings(None).len());
+            println!(
+                "  Unresolved: {}",
+                mgr.config.unresolved_findings(None).len()
+            );
             println!("  CVE signatures: {}", mgr.config.cve_db.len());
             println!("  Malware signatures: {}", mgr.config.malware_sigs.len());
             println!("  Reports: {}", mgr.config.reports.len());

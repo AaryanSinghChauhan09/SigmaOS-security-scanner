@@ -45,7 +45,11 @@ pub enum FindingType {
     /// Malware signature match.
     Malware { signature: String },
     /// File integrity mismatch.
-    Integrity { path: String, expected: String, actual: String },
+    Integrity {
+        path: String,
+        expected: String,
+        actual: String,
+    },
     /// Misconfiguration detected.
     Misconfiguration { detail: String },
     /// Suspicious file permission.
@@ -176,9 +180,7 @@ impl ScannerConfig {
         self.findings
             .values()
             .filter(|f| !f.resolved)
-            .filter(|f| {
-                min_severity.map_or(true, |min| f.severity >= *min)
-            })
+            .filter(|f| min_severity.map_or(true, |min| f.severity >= *min))
             .collect()
     }
 
@@ -252,7 +254,10 @@ impl ScannerManager {
         if let Some(parent) = self.state_path.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::write(&self.state_path, serde_json::to_string_pretty(&self.config)?)?;
+        fs::write(
+            &self.state_path,
+            serde_json::to_string_pretty(&self.config)?,
+        )?;
         Ok(())
     }
 
@@ -350,7 +355,9 @@ mod tests {
         let mut config = ScannerConfig::new();
         let f = Finding {
             id: "f1".to_string(),
-            finding_type: FindingType::Cve { id: "CVE-2024-0001".to_string() },
+            finding_type: FindingType::Cve {
+                id: "CVE-2024-0001".to_string(),
+            },
             severity: Severity::High,
             target: "openssl".to_string(),
             description: "Test vuln".to_string(),
@@ -368,7 +375,9 @@ mod tests {
         let mut config = ScannerConfig::new();
         let f = Finding {
             id: "f1".to_string(),
-            finding_type: FindingType::Misconfiguration { detail: "test".to_string() },
+            finding_type: FindingType::Misconfiguration {
+                detail: "test".to_string(),
+            },
             severity: Severity::Low,
             target: "t".to_string(),
             description: "d".to_string(),
@@ -385,10 +394,16 @@ mod tests {
     #[test]
     fn test_severity_filtering() {
         let mut config = ScannerConfig::new();
-        for (id, sev) in [("f1", Severity::Low), ("f2", Severity::Critical), ("f3", Severity::Medium)] {
+        for (id, sev) in [
+            ("f1", Severity::Low),
+            ("f2", Severity::Critical),
+            ("f3", Severity::Medium),
+        ] {
             config.add_finding(Finding {
                 id: id.to_string(),
-                finding_type: FindingType::Misconfiguration { detail: "x".to_string() },
+                finding_type: FindingType::Misconfiguration {
+                    detail: "x".to_string(),
+                },
                 severity: sev,
                 target: "t".to_string(),
                 description: "d".to_string(),
@@ -410,7 +425,8 @@ mod tests {
         if let Some(t) = mgr.config.targets.get_mut("openssl") {
             t.version = Some("1.1.1".to_string());
         }
-        mgr.config.add_cve("CVE-2024-0001".to_string(), "1.1.1".to_string());
+        mgr.config
+            .add_cve("CVE-2024-0001".to_string(), "1.1.1".to_string());
 
         let scan_id = mgr.scan("openssl").unwrap();
         assert!(scan_id.starts_with("scan-"));
@@ -424,16 +440,25 @@ mod tests {
         let temp_dir = tempdir().unwrap();
         let path = temp_dir.path().join("scanner.json");
         let mut mgr = ScannerManager::new(path).unwrap();
-        assert!(matches!(mgr.scan("ghost"), Err(ScannerError::ScanNotFound(_))));
+        assert!(matches!(
+            mgr.scan("ghost"),
+            Err(ScannerError::ScanNotFound(_))
+        ));
     }
 
     #[test]
     fn test_severity_counts() {
         let mut config = ScannerConfig::new();
-        for (id, sev) in [("f1", Severity::High), ("f2", Severity::High), ("f3", Severity::Low)] {
+        for (id, sev) in [
+            ("f1", Severity::High),
+            ("f2", Severity::High),
+            ("f3", Severity::Low),
+        ] {
             config.add_finding(Finding {
                 id: id.to_string(),
-                finding_type: FindingType::Misconfiguration { detail: "x".to_string() },
+                finding_type: FindingType::Misconfiguration {
+                    detail: "x".to_string(),
+                },
                 severity: sev,
                 target: "t".to_string(),
                 description: "d".to_string(),
