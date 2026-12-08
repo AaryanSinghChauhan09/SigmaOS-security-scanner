@@ -274,26 +274,25 @@ impl ScannerManager {
         self.config.add_target(target)
     }
 
-    /// Performs a simulated scan of a target, generating findings from CVE DB.
+    /// Scans a target: CVE-database matching for packages plus real
+    /// filesystem inspection (malware signatures, dangerous
+    /// permissions) for file/directory targets.
     pub fn scan(&mut self, target_name: &str) -> Result<String, ScannerError> {
-        if !self.config.targets.contains_key(target_name) {
+        let Some(target) = self.config.targets.get(target_name) else {
+            return Err(ScannerError::ScanNotFound(target_name.to_string()));
+        };
+        if !target.enabled {
             return Err(ScannerError::ScanNotFound(target_name.to_string()));
         }
+        let started = std::time::Instant::now();
         let scan_id = format!("scan-{}", Utc::now().timestamp_nanos_opt().unwrap_or(0));
-        let mut findings_count = 0;
-        let mut by_severity = HashMap::new();
+        let mut findings: Vec<Finding> = Vec::new();
 
-        // Check target version against CVE database
-        let version = self
-            .config
-            .targets
-            .get(target_name)
-            .and_then(|t| t.version.clone());
-        if let Some(version) = version {
-            let mut pending = Vec::new();
+        // 1. Package CVE matching against the configured signature DB.
+        if let Some(version) = target.version.clone() {
             for (cve_id, affected) in &self.config.cve_db {
                 if affected.contains(version.as_str()) {
-                    pending.push(Finding {
+                    findings.push(Finding {
                         id: format!("{}-{}", scan_id, cve_id),
                         finding_type: FindingType::Cve { id: cve_id.clone() },
                         severity: Severity::High,
@@ -305,11 +304,27 @@ impl ScannerManager {
                     });
                 }
             }
-            findings_count = pending.len();
-            *by_severity.entry("High".to_string()).or_insert(0) += findings_count;
-            for f in pending {
-                self.config.add_finding(f);
-            }
+        }
+
+        // 2. Filesystem inspection for path-like targets.
+        let is_path_target = matches!(
+            target.target_type.as_str(),
+            "file" | "directory" | "dir" | "path" | "filesystem"
+        );
+        let path = PathBuf::from(target_name);
+        if is_path_target || path.exists() {
+            findings.extend(self.scan_path(&scan_id, target_name, &path));
+        }
+
+        let findings_count = findings.len();
+        let mut by_severity: HashMap<String, usize> = HashMap::new();
+        for f in &findings {
+            *by_severity
+                .entry(severity_label(&f.severity).to_string())
+                .or_insert(0) += 1;
+        }
+        for f in findings {
+            self.config.add_finding(f);
         }
 
         let report = ScanReport {
@@ -319,7 +334,7 @@ impl ScannerManager {
             findings_count,
             by_severity,
             success: true,
-            duration_ms: 0,
+            duration_ms: started.elapsed().as_millis() as u64,
         };
         self.config.add_report(report);
 
@@ -327,6 +342,103 @@ impl ScannerManager {
             t.last_scan = Some(Utc::now());
         }
         Ok(scan_id)
+    }
+
+    /// Walk `path` (file or directory) and produce findings for
+    /// malware-signature matches and world-writable files.
+    /// Returns an empty vec when the path does not exist.
+    fn scan_path(&self, scan_id: &str, target_name: &str, path: &std::path::Path) -> Vec<Finding> {
+        let mut findings = Vec::new();
+        let mut stack = vec![path.to_path_buf()];
+        let mut visited = 0usize;
+        const MAX_ENTRIES: usize = 10_000;
+        const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
+
+        while let Some(p) = stack.pop() {
+            if visited >= MAX_ENTRIES {
+                break;
+            }
+            visited += 1;
+            let Ok(meta) = std::fs::symlink_metadata(&p) else {
+                continue;
+            };
+            if meta.is_dir() {
+                if let Ok(entries) = std::fs::read_dir(&p) {
+                    for e in entries.flatten() {
+                        stack.push(e.path());
+                    }
+                }
+                continue;
+            }
+            if !meta.is_file() {
+                continue;
+            }
+
+            // Suspicious permissions: world-writable file.
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = meta.permissions().mode();
+                if mode & 0o002 != 0 {
+                    findings.push(Finding {
+                        id: format!("{}-perm-{}", scan_id, findings.len()),
+                        finding_type: FindingType::Permissions {
+                            path: p.display().to_string(),
+                            mode: format!("{:o}", mode & 0o777),
+                        },
+                        severity: Severity::Low,
+                        target: target_name.to_string(),
+                        description: format!("world-writable file: {}", p.display()),
+                        remediation: Some("chmod o-w".to_string()),
+                        detected_at: Utc::now(),
+                        resolved: false,
+                    });
+                }
+            }
+
+            // Malware signature match on file contents.
+            if !self.config.malware_sigs.is_empty() && meta.len() <= MAX_FILE_BYTES {
+                if let Ok(content) = std::fs::read(&p) {
+                    for sig in &self.config.malware_sigs {
+                        if sig.is_empty() {
+                            continue;
+                        }
+                        if !content.windows(sig.len()).any(|w| w == sig.as_bytes()) {
+                            continue;
+                        }
+                        findings.push(Finding {
+                            id: format!("{}-mal-{}", scan_id, findings.len()),
+                            finding_type: FindingType::Malware {
+                                signature: sig.clone(),
+                            },
+                            severity: Severity::High,
+                            target: target_name.to_string(),
+                            description: format!(
+                                "malware signature {:?} matched in {}",
+                                sig,
+                                p.display()
+                            ),
+                            remediation: Some("Remove or quarantine the file".to_string()),
+                            detected_at: Utc::now(),
+                            resolved: false,
+                        });
+                        break; // one finding per file is enough
+                    }
+                }
+            }
+        }
+        findings
+    }
+}
+
+/// Human-readable severity label for report aggregation.
+fn severity_label(sev: &Severity) -> &'static str {
+    match sev {
+        Severity::Info => "Info",
+        Severity::Low => "Low",
+        Severity::Medium => "Medium",
+        Severity::High => "High",
+        Severity::Critical => "Critical",
     }
 }
 
@@ -500,6 +612,42 @@ mod tests {
 
         let loaded = ScannerManager::new(path).unwrap();
         assert_eq!(loaded.config.targets.len(), 1);
+    }
+
+    #[test]
+    fn test_scan_filesystem_target() {
+        let temp_dir = tempdir().unwrap();
+        let target_dir = temp_dir.path().join("scanme");
+        std::fs::create_dir_all(&target_dir).unwrap();
+        std::fs::write(target_dir.join("evil.bin"), b"MZ\x90\x00evil-payload").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(
+                target_dir.join("evil.bin"),
+                std::fs::Permissions::from_mode(0o666),
+            )
+            .unwrap();
+        }
+        let state = temp_dir.path().join("scanner.json");
+        let mut mgr = ScannerManager::new(state).unwrap();
+        mgr.add_target(target_dir.to_str().unwrap(), "directory")
+            .unwrap();
+        mgr.config.add_malware_signature("evil-payload".to_string());
+
+        let scan_id = mgr.scan(target_dir.to_str().unwrap()).unwrap();
+        assert!(scan_id.starts_with("scan-"));
+        assert!(mgr
+            .config
+            .findings
+            .values()
+            .any(|f| matches!(f.finding_type, FindingType::Malware { .. })));
+        #[cfg(unix)]
+        assert!(mgr
+            .config
+            .findings
+            .values()
+            .any(|f| matches!(f.finding_type, FindingType::Permissions { .. })));
     }
 
     #[test]
