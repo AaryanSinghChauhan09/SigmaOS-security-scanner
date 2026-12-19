@@ -1,6 +1,6 @@
 ---
 name: sigmaos-security-scanner-maintenance
-description: Maintain SigmaOS-security-scanner (system): Security vulnerability scanning
+description: "Maintain SigmaOS-security-scanner (system): Security vulnerability scanning"
 ---
 
 # SigmaOS-security-scanner Maintenance & Parity Skill
