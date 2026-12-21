@@ -7,3 +7,6 @@ category = "security"
 provides = ["vulnerability-scan", "integrity-check"]
 depends = []
 entrypoint = "sigmaos-security-scanner"
+
+[maturity]
+status = "implemented"
