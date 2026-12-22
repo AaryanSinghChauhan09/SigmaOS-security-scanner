@@ -31,6 +31,6 @@ sigmaos-security-scanner path
 
 ## See Also
 
-- [SigmaOS-audit-log](https://github.com/AaryanSinghChauhan09/SigmaOS-audit-log)
-- [SigmaOS-seccomp](https://github.com/AaryanSinghChauhan09/SigmaOS-seccomp)
-- [SigmaOS-key-manager](https://github.com/AaryanSinghChauhan09/SigmaOS-key-manager)
+- [SigmaOS-audit-log](https://github.com/AaryanSinghChauhan09/SigmaOS-audit-log) — Structured security audit logging with tamper-evident chaining
+- [SigmaOS-seccomp](https://github.com/AaryanSinghChauhan09/SigmaOS-seccomp) — Seccomp syscall filter profile management
+- [SigmaOS-key-manager](https://github.com/AaryanSinghChauhan09/SigmaOS-key-manager) — Encryption key lifecycle management
