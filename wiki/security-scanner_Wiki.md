@@ -6,7 +6,7 @@ Security vulnerability scanning
 
 SigmaOS-security-scanner is a SigmaOS component. **Category:** security
 
-**Provides:** (none declared)
+**Provides:** `sigmaos-security-scanner`
 
 **Depends on:** (none)
 

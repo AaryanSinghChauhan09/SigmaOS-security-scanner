@@ -8,5 +8,9 @@ provides = ["vulnerability-scan", "integrity-check"]
 depends = []
 entrypoint = "sigmaos-security-scanner"
 
+[contract]
+provides = ["sigmaos-security-scanner"]
+depends_on = []
+
 [maturity]
 status = "implemented"
