@@ -29,6 +29,13 @@ sigmaos-security-scanner stats
 sigmaos-security-scanner path
 ```
 
+## Build & Test
+
+```sh
+cargo build
+cargo test
+```
+
 ## See Also
 
 - [SigmaOS-audit-log](https://github.com/AaryanSinghChauhan09/SigmaOS-audit-log) — Structured security audit logging with tamper-evident chaining

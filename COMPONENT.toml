@@ -13,4 +13,4 @@ provides = ["sigmaos-security-scanner"]
 depends_on = []
 
 [maturity]
-status = "implemented"
+status = "Implemented"
